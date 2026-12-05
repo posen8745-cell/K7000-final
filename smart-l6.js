@@ -1,5 +1,5 @@
 /* K7000 Level 6 智慧混合抽題：新字 40%／曾答錯 35%／舊字 25%
- * 2026-11-19
+ * 2026-12-05：全數練習後切換 40% 弱字／35% 久未複習／25% 全庫隨機
  * 此增補檔應載入於 app.js 之後。
  * 沿用 app.js 的 cache、words、wrong、session、pool、record() 等資料。
  * 不修改或清除任何既有 localStorage 資料。
@@ -19,6 +19,15 @@
   const day = 86400000;
   const oldStart = start;
   const oldInfo = info;
+  const oldRecord = record;
+  // 僅在新作答時新增連續答對欄位，不推算或覆寫歷史紀錄。
+  record = function(item, correct) {
+    oldRecord(item, correct);
+    if ((cache[LEVEL] || []).some(w => key(w) === key(item))) {
+      const entry = words[key(item)];
+      entry.l6Streak = correct ? (Number(entry.l6Streak) || 0) + 1 : 0;
+    }
+  };
   const random = () => Math.max(Number.MIN_VALUE, Math.random());
 
   // 與原 app.js 相同的詞條識別方式，確保舊紀錄可直接沿用。
@@ -56,6 +65,7 @@
   }
 
   function buildSmartSession(items, requested) {
+    if (items.every(item => status(item) !== 'fresh')) return buildReviewSession(items, requested);
     const buckets = {fresh: [], mistakes: [], review: []};
     for (const item of items) buckets[status(item)].push(item);
     for (const group of Object.keys(buckets)) buckets[group] = weightedOrder(buckets[group], group);
@@ -108,6 +118,46 @@
     return {items: shuffle(selected), actual, targets};
   }
 
+  // 完成首輪後：全庫隨機先抽，避免剩餘池偏向某一類；久未複習再優先補足。
+  function buildReviewSession(items, requested) {
+    const n = Math.min(requested, items.length);
+    const targets = {weak: Math.round(n * 0.40), oldest: Math.round(n * 0.35), random: 0};
+    targets.random = n - targets.weak - targets.oldest;
+    const pending = new Set(wrong.map(key));
+    const weak = items.filter(item => {
+      const e = words[key(item)] || {};
+      return pending.has(key(item)) || (Number(e.x || 0) > 0 && Number(e.l6Streak || 0) < 5);
+    }).map(item => {
+      const e = words[key(item)] || {};
+      const streak = Number(e.l6Streak || 0);
+      const rate = Number(e.x || 0) / Math.max(1, Number(e.r || 0) + Number(e.x || 0));
+      const weight = (1 + 4 * rate + (pending.has(key(item)) ? 4 : 0) + Math.min(ageInDays(e) / 5, 3)) * (streak >= 3 ? 0.35 : 1);
+      return {item, rank: -Math.log(random()) / weight};
+    }).sort((a,b) => a.rank - b.rank).map(x => x.item);
+    const allRandom = shuffle(items);
+    const oldest = shuffle(items).sort((a,b) => (Number(words[key(a)]?.t) || 0) - (Number(words[key(b)]?.t) || 0));
+    const buckets = {weak, oldest, random: allRandom};
+    const actual = {weak: 0, oldest: 0, random: 0};
+    const selected = [], keys = new Set(), spellings = new Set();
+    function take(group, count, allowSameSpelling = false) {
+      let added = 0;
+      for (const item of buckets[group]) {
+        if (added >= count || selected.length >= n) break;
+        const k = key(item), spelling = String(item.word).trim().toLowerCase();
+        if (keys.has(k) || (!allowSameSpelling && spellings.has(spelling))) continue;
+        selected.push(item); keys.add(k); spellings.add(spelling);
+        actual[group]++; added++;
+      }
+    }
+    take('random', targets.random);
+    take('weak', targets.weak);
+    take('oldest', targets.oldest);
+    // 弱字不足時轉給久未複習；不因曾答錯而永久補入錯字。
+    take('oldest', n - selected.length);
+    if (selected.length < n) take('oldest', n - selected.length, true);
+    return {items: shuffle(selected), actual, targets, reviewPhase: true};
+  }
+
   function getProgress() {
     const items = cache[LEVEL] || [];
     const practiced = items.filter(item => status(item) !== 'fresh');
@@ -123,7 +173,8 @@
     const p = getProgress();
     $('poolInfo').textContent = `L6 共 ${p.total} 筆詞條（${p.wordCount} 個不同拼字）；` +
       `目前已練 ${p.practiced} 筆、未練 ${p.remaining} 筆。` +
-      `智慧抽題預設：新字 40%／曾答錯 35%／舊字 25%；本次優先不重複拼字。`;
+      (p.remaining === 0 && p.total > 0 ? '全面複習：弱字 40%／最久未複習 35%／全庫隨機 25%；本次優先不重複拼字。' :
+      '智慧抽題預設：新字 40%／曾答錯 35%／舊字 25%；本次優先不重複拼字。');
   };
 
   start = function(review = false) {
@@ -148,6 +199,10 @@
     beginRound();
 
     const a = result.actual;
+    if (result.reviewPhase) {
+      $('poolInfo').textContent = `本次 ${session.length} 題：弱字 ${a.weak}、最久未複習 ${a.oldest}、全庫隨機 ${a.random}；練習紀錄沿用原資料。`;
+      return;
+    }
     $('poolInfo').textContent = `本次 ${session.length} 題：新字 ${a.fresh}、` +
       `曾答錯 ${a.mistakes}、舊字 ${a.review}；` +
       '類別不足時已自動補位。練習紀錄沿用原資料。';
