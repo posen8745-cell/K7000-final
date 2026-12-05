@@ -14,9 +14,10 @@ function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Ma
 function unique(a){return [...new Map(a.map(x=>[key(x),x])).values()]}
 function syncWrong(){ $('review').textContent=`錯題本（${wrong.length}）`;$('review').disabled=!wrong.length}
 function info(){const p=cache[$('level').value]||[];$('poolInfo').textContent=`可練習 ${p.length} 個詞條 · 本次抽題不重複`+($('level').value.startsWith('L6 高頻必會')?'。精選依閱讀實用性挑選，非歷屆出題頻率排名。':'')}
+function weakLimit(){const n=Number($('weakLimit')?.value);return [50,75,100].includes(n)?n:50}
 function start(review=false){if(active&&!confirm('重新開始會結束這次測驗，要繼續嗎？'))return;
- pool=review==='weak'?weakList().slice(0,50):review?unique(wrong):cache[$('level').value]||[];if(!pool.length)return;
- session=shuffle(pool).slice(0,$('count').value==='all'?pool.length:Number($('count').value));sessionMode=$('mode').value;autoReview=$('auto').checked;sourceLabel=review==='weak'?'累計錯最多 50 字':review?'錯題本':$('level').value;round=0;firstResult='';active=true;beginRound();}
+ pool=review==='weak'?weakList().slice(0,weakLimit()):review?unique(wrong):cache[$('level').value]||[];if(!pool.length)return;
+ session=shuffle(pool).slice(0,review==='weak'||$('count').value==='all'?pool.length:Number($('count').value));sessionMode=$('mode').value;autoReview=$('auto').checked;sourceLabel=review==='weak'?`累計錯最多 ${weakLimit()} 字`:review?'錯題本':$('level').value;round=0;firstResult='';active=true;beginRound();}
 function beginRound(){idx=0;ok=0;bad=0;wrongRound=[];$('summary').textContent='';render()}
 function answerText(x){return sessionMode==='E2C'?x.definition:x.word}
 function render(){const it=session[idx];locked=false;$('stage').textContent=round?`錯題複習 · 第 ${round} 輪`:`${sourceLabel} · 首次測驗`;
