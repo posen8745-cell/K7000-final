@@ -145,8 +145,8 @@ init();
  const panel=document.createElement('section');panel.className='panel';panel.style.margin='16px 0';
  const title=document.createElement('h3');title.textContent='歷史答題正確率｜補登至 12/8';
  const note=document.createElement('p');note.className='muted';note.textContent='來源：每日練習安排截圖。未記載題數、題型或時間的百分比，獨立列示，不計入加權累計正確率；11/30～12/2 與原救援紀錄相同。';
- const rows=[['11/30','85%','已在原救援紀錄'],['12/1','90%（45/50）','已在原救援紀錄'],['12/2','90%（45/50）','已在原救援紀錄'],['12/3','98%（49/50）','補登'],['12/4','88%','補登'],['12/5','95%、100%','補登'],['12/6','86%','補登'],['12/7','95%、76%','補登'],['12/8','99%','補登']];
- const table=document.createElement('table');const head=table.createTHead().insertRow();for(const label of ['日期','正確率','來源狀態']){const th=document.createElement('th');th.textContent=label;head.append(th);}
+ const rows=[['11/30','85%','已在原救援紀錄'],['12/1','90%（45/50）','累計錯題 50 字（已復原）'],['12/2','90%（45/50）','累計錯題 50 字（已復原）'],['12/3','98%（49/50）','累計錯題 50 字（補登）'],['12/4','88%','補登'],['12/5','95%、100%','補登'],['12/6','86%','補登'],['12/7','95%、76%','補登'],['12/8','99%','補登']];
+ const table=document.createElement('table');const head=table.createTHead().insertRow();for(const label of ['日期','正確率','練習類型／來源狀態']){const th=document.createElement('th');th.textContent=label;head.append(th);}
  const body=table.createTBody();for(const row of rows){const tr=body.insertRow();for(const value of row)tr.insertCell().textContent=value;}
  panel.append(title,note,table);$('statsView').append(panel);
 })();
