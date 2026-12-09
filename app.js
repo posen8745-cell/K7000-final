@@ -111,3 +111,31 @@ async function init(){try{const res=await fetch('./vocab_cache.json');if(!res.ok
  for(const g of priority.groups)cache[`${priorityTitle} · ${g.title}`]=g.items;
  $('level').replaceChildren();for(const lv of [...levelNames,mixedTitle,priorityTitle,...priority.groups.map(g=>`${priorityTitle} · ${g.title}`)]){const o=document.createElement('option');o.value=lv;o.textContent=lv;$('level').append(o)}$('level').value='Level 1';$('start').disabled=false;$('start').textContent='開始練習 →';syncWrong();info();showHistory()}catch{$('prompt').textContent='題庫載入失敗';$('feedback').textContent='請重新整理頁面，或稍後再試。';$('start').textContent='重新載入';$('start').disabled=false;$('start').onclick=()=>location.reload()}}
 init();
+
+/* Verified historical evidence; never invent missing individual records. */
+(function(){
+ const panel=document.createElement('section');panel.className='panel';panel.style.margin='16px 0';
+ const title=document.createElement('b');title.textContent='舊紀錄救援｜2026/12/2';
+ const note=document.createElement('p');note.className='muted';note.textContent='學習歷程保存的歷史摘要：24 次測驗、首次正確率 86%、最高 92%、最近 5 次 85%；1092 字、2648 次作答、417 次答錯、84% 正確率。僅有 13 字及 7 次測驗的完整可辨識明細，摘要不混入現行統計。';
+ const btn=document.createElement('button');btn.textContent='復原可確認的 13 字＋7 次測驗';btn.className='primary';
+ const msg=document.createElement('p');msg.setAttribute('role','status');msg.className='muted';
+ panel.append(title,note,btn,msg);$('quizView').before(panel);
+ btn.onclick=()=>{
+  if(active){msg.textContent='請先完成目前的測驗。';return;}
+  if(!cache['Level 6']){msg.textContent='題庫尚未載入，請稍候。';return;}
+  if(read('k7000_recovery_20261202_done',false)){msg.textContent='此裝置已執行過復原，不會重複加入。';return;}
+  if(!confirm('僅補入不存在的舊單字與測驗紀錄；保留目前已有資料。是否繼續？'))return;
+  let nw=0,ns=0;
+  for(const [w,r,x] of [["intimidate",5,6],["interval",7,6],["stalk",7,6],["renaissance",7,6],["derive",4,5],["setback",4,5],["intersection",4,5],["deter",4,5],["shrewd",5,5],["blunder",5,5],["sheer",5,5],["intact",6,5],["prestige",7,5]]){
+   const item=cache['Level 6'].find(v=>v.word===w);if(!item)continue;
+   const k=key(item);if(!Object.prototype.hasOwnProperty.call(words,k)){words[k]={w:item.word,d:item.definition,i:item.ipa||'',r,x,t:Date.parse('2026-12-02T00:00:00+08:00')};nw++;}
+  }
+  for(const [date,scope,mode,total,correct] of [["2026-11-26T21:32:07+08:00","Level 6","C2E",100,92],["2026-11-27T22:55:18+08:00","Level 6","C2E",100,83],["2026-11-28T14:25:37+08:00","Level 6","C2E",100,86],["2026-11-29T19:59:11+08:00","Level 6","C2E",100,80],["2026-11-30T21:10:37+08:00","Level 6","C2E",100,85],["2026-12-01T16:56:41+08:00","累計錯最多 50 字","E2C",50,45],["2026-12-02T20:09:42+08:00","累計錯最多 50 字","E2C",50,45]]){
+   const t=Date.parse(date);if(!stats.some(v=>Math.floor(v.t/1000)===Math.floor(t/1000)&&v.scope===scope&&v.mode===mode&&v.total===total&&v.correct===correct)){stats.push({t,scope,mode,total,correct});ns++;}
+  }
+  stats.sort((a,b)=>a.t-b.t);
+  try{localStorage.setItem('vt_words',JSON.stringify(words));localStorage.setItem('vt_stats',JSON.stringify(stats));localStorage.setItem('k7000_recovery_20261202_done','true');}catch{msg.textContent='儲存失敗；請確認 Safari 允許網站儲存。';return;}
+  msg.textContent='已補入 '+nw+' 字及 '+ns+' 次測驗。可從「累計錯題」練習已復原單字；未擅自推定哪些字仍待複習。';
+  renderWords();renderStats();
+ };
+})();
