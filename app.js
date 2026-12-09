@@ -60,30 +60,34 @@ $('wordPractice').onclick=()=>{tab('quiz');start('weak')};
 $('wordClear').onclick=()=>{if(!Object.keys(words).length||!confirm('要清除所有單字累計紀錄嗎？此動作無法復原（錯題本與成績統計不受影響）。'))return;words={};persist();renderWords()};
 /* ===== 成績統計 ===== */
 const MODE_NAME={E2C:'英選中',C2E:'中選英',SPELL:'拼英文'};
-const pct=r=>Math.round(r.correct/r.total*100);
-const rateOf=a=>{const t=a.reduce((s,r)=>s+r.total,0);return t?Math.round(a.reduce((s,r)=>s+r.correct,0)/t*100):0};
-const fmtTime=r=>new Date(r.t||0).toLocaleString('zh-TW',{hour12:false});
-function filteredStats(){const sc=$('statScope').value,m=$('statMode').value;return stats.filter(r=>(sc==='all'||r.scope===sc)&&(m==='all'||r.mode===m))}
-function fillScope(){const cur=$('statScope').value||'all';const scopes=[...new Set(stats.map(r=>r.scope))];$('statScope').replaceChildren();for(const [v,t] of [['all','全部範圍'],...scopes.map(x=>[x,x])]){const o=document.createElement('option');o.value=v;o.textContent=t;$('statScope').append(o)}$('statScope').value=scopes.includes(cur)?cur:'all'}
+const pct=r=>r.rate??Math.round(r.correct/r.total*100);
+const supplementalStats=[['12-03',98,49,50,'累計錯最多 50 字'],['12-04',88],['12-05',95],['12-05',100],['12-06',86],['12-07',95],['12-07',76],['12-08',99]].map(([day,rate,correct,total,scope],i)=>({t:Date.parse('2026-'+day+'T00:00:00+08:00')+i,rate,correct,total,scope:scope||'歷史補登（範圍未記載）',mode:'未記載',dateOnly:true}));
+const combinedStats=()=>[...stats,...supplementalStats.filter(r=>!stats.some(v=>new Date(v.t).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})===new Date(r.t).toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'})&&pct(v)===r.rate&&(!r.total||v.total===r.total)))].sort((a,b)=>a.t-b.t);
+const knownTotal=a=>a.filter(r=>Number.isFinite(r.total)&&r.total>0&&Number.isFinite(r.correct));
+const rateOf=a=>{a=knownTotal(a);const t=a.reduce((s,r)=>s+r.total,0);return t?Math.round(a.reduce((s,r)=>s+r.correct,0)/t*100):0};
+const fmtTime=r=>r.dateOnly?new Date(r.t).toLocaleDateString('zh-TW',{timeZone:'Asia/Taipei'}):new Date(r.t||0).toLocaleString('zh-TW',{hour12:false});
+const scoreText=r=>r.total?`${r.correct} / ${r.total}`:'—（未記載）';
+function filteredStats(){const sc=$('statScope').value,m=$('statMode').value;return combinedStats().filter(r=>(sc==='all'||r.scope===sc)&&(m==='all'||r.mode===m))}
+function fillScope(){const cur=$('statScope').value||'all';const scopes=[...new Set(combinedStats().map(r=>r.scope))];$('statScope').replaceChildren();for(const [v,t] of [['all','全部範圍'],...scopes.map(x=>[x,x])]){const o=document.createElement('option');o.value=v;o.textContent=t;$('statScope').append(o)}$('statScope').value=scopes.includes(cur)?cur:'all'}
 function drawChart(d){const svg=$('statChart');svg.replaceChildren();const NS='http://www.w3.org/2000/svg';
  const mk=(tag,attrs,txt)=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(txt!=null)e.textContent=txt;return e};
  const L=40,R=588,T=14,B=190;const X=i=>d.length<2?(L+R)/2:L+i*(R-L)/(d.length-1);const Y=v=>B-v/100*(B-T);
  for(const v of [0,50,100])svg.append(mk('line',{x1:L,x2:R,y1:Y(v),y2:Y(v),stroke:'#dce5da'}),mk('text',{x:L-6,y:Y(v)+4,'text-anchor':'end','font-size':11,fill:'#68817b'},v+'%'));
  if(!d.length)return;
  svg.append(mk('polyline',{points:d.map((r,i)=>`${X(i)},${Y(pct(r))}`).join(' '),fill:'none',stroke:'#226954','stroke-width':2.5,'stroke-linejoin':'round'}));
- d.forEach((r,i)=>{const c=mk('circle',{cx:X(i),cy:Y(pct(r)),r:4.5,fill:'#226954'});c.append(mk('title',{},`${fmtTime(r)} · ${r.scope} · ${MODE_NAME[r.mode]||r.mode} · ${r.correct}/${r.total} · ${pct(r)}%`));svg.append(c)});
+ d.forEach((r,i)=>{const c=mk('circle',{cx:X(i),cy:Y(pct(r)),r:4.5,fill:'#226954'});c.append(mk('title',{},`${fmtTime(r)} · ${r.scope} · ${MODE_NAME[r.mode]||r.mode} · ${scoreText(r)} · ${pct(r)}%`));svg.append(c)});
  const day=r=>new Date(r.t||0).toLocaleDateString('zh-TW');
  svg.append(mk('text',{x:L,y:212,'font-size':11,fill:'#68817b'},day(d[0])));
  if(d.length>1)svg.append(mk('text',{x:R,y:212,'text-anchor':'end','font-size':11,fill:'#68817b'},day(d[d.length-1])+`（最近 ${d.length} 次）`))}
 function renderStats(){fillScope();const list=filteredStats();
- const chips=[['測驗次數',list.length+' 次'],['累計正確率',list.length?rateOf(list)+'%':'—'],['最高單次',list.length?Math.max(...list.map(pct))+'%':'—'],['最近 5 次',list.length?rateOf(list.slice(-5))+'%':'—']];
+ const chips=[['測驗次數',list.length+' 次'],['累計正確率',knownTotal(list).length?rateOf(list)+'%':'—'],['最高單次',list.length?Math.max(...list.map(pct))+'%':'—'],['最近 5 次平均',list.length?Math.round(list.slice(-5).reduce((sum,r)=>sum+pct(r),0)/Math.min(5,list.length))+'%':'—']];
  $('statChips').replaceChildren(...chips.map(([k,v])=>{const e=document.createElement('span');e.className='stat';e.textContent=`${k} ${v}`;return e}));
  drawChart(list.slice(-30));
  $('statEmpty').classList.toggle('hidden',list.length>0);$('statTable').classList.toggle('hidden',!list.length);$('statClear').classList.toggle('hidden',!stats.length);
  const table=$('statTable');table.replaceChildren();
  const head=table.createTHead().insertRow();[['時間'],['練習範圍'],['題型'],['答對 / 題數',1],['正確率',1]].forEach(([t,n])=>{const th=document.createElement('th');th.textContent=t;if(n)th.className='num';head.append(th)});
  const body=table.createTBody();
- for(const r of [...list].reverse().slice(0,50)){const tr=body.insertRow();[fmtTime(r),r.scope,MODE_NAME[r.mode]||r.mode,`${r.correct} / ${r.total}`,pct(r)+'%'].forEach((t,i)=>{const td=tr.insertCell();td.textContent=t;if(i>2)td.className='num'})}}
+ for(const r of [...list].reverse().slice(0,50)){const tr=body.insertRow();[fmtTime(r),r.scope,MODE_NAME[r.mode]||r.mode,scoreText(r),pct(r)+'%'].forEach((t,i)=>{const td=tr.insertCell();td.textContent=t;if(i>2)td.className='num'})}}
 $('statScope').onchange=$('statMode').onchange=renderStats;
 $('statClear').onclick=()=>{if(!stats.length||!confirm('要清除所有成績紀錄嗎？此動作無法復原（錯題本不受影響）。'))return;stats=[];persist();renderStats()};
 const roots=[["字首", "trans-", "跨越、傳遞；轉換", [["transmit", "傳送；傳播"], ["transition", "過渡；轉變"], ["transformation", "轉變；變形"]], "transmit：把東西傳到另一邊 → 傳送。transformation：形式的轉變。", "同一字首有不同引申義，不能一律翻成「穿越」。"], ["字首", "pre-", "在前、預先", [["prediction", "預測"], ["predecessor", "前任"], ["prescription", "處方；規定"]], "prediction：預先說出 → 預測；prescription 可搭配 prescribe「規定；開處方」一起記。", "這裡是字源記憶線索；中文仍須記整個字的慣用義。"], ["字首", "dis-", "不、相反；分開、移開", [["distrust", "不信任"], ["disable", "使失去能力"], ["displace", "移開；取代"]], "distrust：不信任；displace：從原本的位置移開。", "先辨認是否真有這個字首，不能只看開頭幾個字母。"], ["字首", "sub-", "在下、較低階", [["subordinate", "下級的；隸屬的"]], "subordinate：位階較下 → 下級的。先用這個直接的例字建立記憶。", "subsequent「隨後的」中的 sub- 是「緊接在後」；不要硬解成「在下」。"], ["字根", "dict", "說、口述", [["dictate", "口授；命令"], ["dictator", "獨裁者"], ["contradict", "反駁；與……矛盾"]], "contradict：contra-「相反」＋ dict「說」→ 反著說 → 反駁。", "「命令」是 dictate 等字的引申義，dict 的核心先記「說」。"], ["字根", "tract", "拉、牽引", [["distract", "使分心"], ["distraction", "分心"], ["extract", "抽出；提煉"]], "distract：把注意力拉開 → 分心；extract：往外拉 → 抽出。", "abstraction 雖有相關字源，但「抽象」的引申較遠，先不要用它當第一個拆字範例。"], ["字根", "scrib / script", "寫", [["prescribe", "規定；開處方"], ["prescription", "處方；規定"], ["transcript", "抄本；成績單"]], "prescribe：預先寫下指示 → 規定／開處方；transcript：轉寫下來的文字 → 抄本。", "scrib、script 是相關形式；prescribe → prescription 的拼字也會改變。"], ["字根", "ject", "投、丟", [["inject", "注射；注入"], ["injection", "注射"], ["projection", "投射；預測"]], "inject：in-「向內」＋ ject「投」→ 注入；injection 是它的名詞。", "subjective「主觀的」有較長的語義演變，不適合直接推成「向下丟」。"], ["字根", "cred", "相信", [["credible", "可信的"], ["credibility", "可信度"]], "credible「可信的」→ credibility「可信度」：把形容詞和名詞成對記。", "credible 是「讓人相信的」，不是「容易輕信別人的」。"], ["字根", "vert / vers", "轉、轉向", [["divert", "轉移；使分心"], ["diversion", "轉移；娛樂"], ["diversity", "多樣性"]], "divert：轉向別處 → 轉移；divert → diversion 是相關詞族。", "diversity 可從 diverse「多元的」一起記；字義不是單純的「轉」。"], ["字尾", "-tion / -sion", "常形成名詞：動作、過程或結果", [["transmission", "傳輸；傳送"], ["contradiction", "矛盾"]], "transmit → transmission；contradict → contradiction。先辨認名詞，再記整個詞義。", "這是常見拼字形式的教學分組；加字尾時可能改變字幹，不能只把字母接上。"], ["字尾", "-ment", "常形成名詞：行為、結果或狀態", [["assessment", "評估"], ["commitment", "承諾；投入"]], "assess → assessment；commit → commitment。", "字尾提供詞性線索，不代表每個字都能直接用「行為」翻譯。"], ["字尾", "-ity", "常形成名詞：性質、狀態", [["credibility", "可信度"], ["diversity", "多樣性"]], "credible → credibility；diverse → diversity。", "拼字可能改變：不要寫成 credibleity 或 diverseity。"], ["字尾", "-able / -ible", "常形成形容詞：可……的、能……的", [["accessible", "可接近的；可取得的"], ["applicable", "適用的"], ["credible", "可信的"]], "accessible：可取得的；applicable：適用的；credible：可信的。", "這些例字可用「可……」輔助理解，但不是所有以 -able／-ible 結尾的字都能照字面推義。"], ["字尾", "-ize / -ify", "常形成動詞：使成為、使具有……性質", [["authorize", "授權"], ["civilize", "使文明"], ["diversify", "使多樣化"], ["unify", "統一"]], "civilize：使文明；diversify：使多樣化；unify：使統一。", "屬於兩種不同字尾；實際拼字和詞義仍須分別記憶。"]];
@@ -140,13 +144,5 @@ init();
  };
 })();
 
-/* Daily accuracy evidence; unknown denominators remain unknown. */
-(function(){
- const panel=document.createElement('section');panel.className='panel';panel.style.margin='16px 0';
- const title=document.createElement('h3');title.textContent='歷史答題正確率｜補登至 12/8';
- const note=document.createElement('p');note.className='muted';note.textContent='來源：每日練習安排截圖。未記載題數、題型或時間的百分比，獨立列示，不計入加權累計正確率；11/30～12/2 與原救援紀錄相同。';
- const rows=[['11/30','85%','已在原救援紀錄'],['12/1','90%（45/50）','累計錯題 50 字（已復原）'],['12/2','90%（45/50）','累計錯題 50 字（已復原）'],['12/3','98%（49/50）','累計錯題 50 字（補登）'],['12/4','88%','補登'],['12/5','95%、100%','補登'],['12/6','86%','補登'],['12/7','95%、76%','補登'],['12/8','99%','補登']];
- const table=document.createElement('table');const head=table.createTHead().insertRow();for(const label of ['日期','正確率','練習類型／來源狀態']){const th=document.createElement('th');th.textContent=label;head.append(th);}
- const body=table.createTBody();for(const row of rows){const tr=body.insertRow();for(const value of row)tr.insertCell().textContent=value;}
- panel.append(title,note,table);$('statsView').append(panel);
-})();
+/* Explain recovered chart data. */
+(function(){const note=document.createElement('p');note.className='muted';note.textContent='折線圖及成績表包含歷史補登（12/3～12/8）；未記載題數的成績不納入加權累計正確率。最近 5 次為單次正確率平均；歷史補登不受清除本機成績影響。';$('statChart').after(note);})();
